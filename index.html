@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>線上圖片浮水印工具</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --bg-color: #f5f7fa;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, "Microsoft JhengHei";
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+        }
+
+        .panel {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            flex: 1;
+        }
+
+        .control-panel {
+            max-width: 350px;
+        }
+
+        .preview-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        input[type="text"], input[type="number"], select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .range-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+        }
+
+        .btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            font-size: 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+            transition: background 0.2s;
+        }
+
+        .btn:hover {
+            background-color: #357abd;
+        }
+
+        .btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        #previewCanvas {
+            max-width: 100%;
+            max-height: 70vh;
+            border: 2px dashed #ccc;
+            border-radius: 4px;
+            background-color: #eee;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🖼️ 線上圖片浮水印工具</h1>
+
+    <div class="container">
+        <div class="panel control-panel">
+            <div class="form-group">
+                <label for="imageLoader">1. 上傳圖片</label>
+                <input type="file" id="imageLoader" accept="image/*">
+            </div>
+
+            <hr>
+
+            <div class="form-group">
+                <label for="watermarkText">2. 浮水印文字</label>
+                <input type="text" id="watermarkText" value="保密檔案 請勿外傳">
+            </div>
+
+            <div class="form-group">
+                <label for="fontSize">字體大小 (px)</label>
+                <div class="range-group">
+                    <input type="range" id="fontSize" min="10" max="200" value="40">
+                    <span id="fontSizeVal">40px</span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="fontFamily">字體樣式</label>
+                <select id="fontFamily">
+                    <option value="Microsoft JhengHei">微軟正黑體</option>
+                    <option value="Arial">Arial</option>
+                    <option value="Times New Roman">Times New Roman</option>
+                    <option value="Courier New">Courier New</option>
+                    <option value="標楷體">標楷體</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="fontColor">文字顏色</label>
+                <input type="color" id="fontColor" value="#ffffff">
+            </div>
+
+            <div class="form-group">
+                <label for="opacity">透明度</label>
+                <div class="range-group">
+                    <input type="range" id="opacity" min="0.1" max="1.0" step="0.1" value="0.5">
+                    <span id="opacityVal">0.5</span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="position">位置</label>
+                <select id="position">
+                    <option value="center">正中央</option>
+                    <option value="bottom-right">右下角</option>
+                    <option value="top-left">左上角</option>
+                    <option value="top-right">右上角</option>
+                    <option value="bottom-left">左下角</option>
+                </select>
+            </div>
+
+            <button id="downloadBtn" class="btn" disabled>下載浮水印圖片</button>
+        </div>
+
+        <div class="panel preview-panel">
+            <canvas id="previewCanvas"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const imageLoader = document.getElementById('imageLoader');
+        const canvas = document.getElementById('previewCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 控制項
+        const watermarkText = document.getElementById('watermarkText');
+        const fontSize = document.getElementById('fontSize');
+        const fontSizeVal = document.getElementById('fontSizeVal');
+        const fontFamily = document.getElementById('fontFamily');
+        const fontColor = document.getElementById('fontColor');
+        const opacity = document.getElementById('opacity');
+        const position = document.getElementById('position');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        let img = new Image();
+
+        // 監聽圖片上傳
+        imageLoader.addEventListener('change', handleImage, false);
+
+        // 監聽所有控制項的變更
+        [watermarkText, fontSize, fontFamily, fontColor, opacity, position].forEach(element => {
+            element.addEventListener('input', () => {
+                // 更新顯示的數值文字
+                fontSizeVal.textContent = fontSize.value + 'px';
+                opacityVal.textContent = opacity.value;
+                // 重新繪製
+                drawWatermark();
+            });
+        });
+
+        function handleImage(e) {
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                img.onload = function() {
+                    // 將 Canvas 設為圖片的原始真實大小
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    drawWatermark();
+                    downloadBtn.disabled = false;
+                }
+                img.src = event.target.result;
+            }
+            if(e.target.files[0]) {
+                reader.readAsDataURL(e.target.files[0]);
+            }
+        }
+
+        function drawWatermark() {
+            if (!img.src) return;
+
+            // 1. 清空並重繪原始圖片
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+
+            // 2. 設定浮水印樣式
+            ctx.save(); // 儲存目前的繪圖狀態
+            
+            // 設定透明度
+            ctx.globalAlpha = opacity.value;
+            
+            // 設定字體 (例如: "bold 40px Arial")
+            ctx.font = `bold ${fontSize.value}px ${fontFamily.value}`;
+            ctx.fillStyle = fontColor.value;
+            
+            // 計算文字位置
+            const text = watermarkText.value;
+            const textMetrics = ctx.measureText(text);
+            const textWidth = textMetrics.width;
+            const textHeight = parseInt(fontSize.value); // 估算高度
+
+            let x = 0;
+            let y = 0;
+            const padding = 20; // 邊距
+
+            switch (position.value) {
+                case 'center':
+                    ctx.textBaseline = 'middle';
+                    ctx.textAlign = 'center';
+                    x = canvas.width / 2;
+                    y = canvas.height / 2;
+                    break;
+                case 'bottom-right':
+                    ctx.textBaseline = 'bottom';
+                    ctx.textAlign = 'right';
+                    x = canvas.width - padding;
+                    y = canvas.height - padding;
+                    break;
+                case 'top-left':
+                    ctx.textBaseline = 'top';
+                    ctx.textAlign = 'left';
+                    x = padding;
+                    y = padding;
+                    break;
+                case 'top-right':
+                    ctx.textBaseline = 'top';
+                    ctx.textAlign = 'right';
+                    x = canvas.width - padding;
+                    y = padding;
+                    break;
+                case 'bottom-left':
+                    ctx.textBaseline = 'bottom';
+                    ctx.textAlign = 'left';
+                    x = padding;
+                    y = canvas.height - padding;
+                    break;
+            }
+
+            // 3. 繪製文字
+            ctx.fillText(text, x, y);
+            ctx.restore(); // 恢復繪圖狀態
+        }
+
+        // 下載功能
+        downloadBtn.addEventListener('click', () => {
+            const image = canvas.toDataURL("image/png").replace("image/png", "image/octet-stream");
+            const link = document.createElement('a');
+            link.download = 'watermarked-image.png';
+            link.href = image;
+            link.click();
+        });
+    </script>
+</body>
+</html>
